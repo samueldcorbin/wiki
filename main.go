@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"html/template"
@@ -11,9 +12,10 @@ import (
 	"strings"
 )
 
-var validPage = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+var validPage = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 var tmpl *template.Template
+var cssBytes []byte
 
 type Page struct {
 	Title   string
@@ -25,15 +27,28 @@ func main() {
 	flag.Parse()
 
 	var err error
-	tmpl, err = template.ParseFiles("templates/layout.html")
+	tmpl, err = template.ParseFiles("templates/layout.gohtml")
 	if err != nil {
 		log.Fatal(err)
 	}
 
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "static-css-main", nil); err != nil {
+		log.Fatal(err)
+	}
+	cssBytes = buf.Bytes()
+
+	http.HandleFunc("/static/style.css", cssHandler)
 	http.HandleFunc("/", handler)
 
 	fmt.Printf("wiki listening on %s\n", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
+}
+
+func cssHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Write(cssBytes)
 }
 
 func handler(w http.ResponseWriter, r *http.Request) {
