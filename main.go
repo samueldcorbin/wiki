@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"html/template"
@@ -10,12 +9,13 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	templatestatic "github.com/samueldcorbin/go-template-static"
 )
 
 var validPage = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 var tmpl *template.Template
-var cssBytes []byte
 
 type Page struct {
 	Title   string
@@ -26,29 +26,21 @@ func main() {
 	addr := flag.String("addr", ":8080", "listen address")
 	flag.Parse()
 
-	var err error
-	tmpl, err = template.ParseFiles("templates/layout.gohtml")
+	base, err := template.ParseFiles("templates/layout.gohtml")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "static-css-main", nil); err != nil {
+	tmpl, err = templatestatic.Parse(base, nil, "./static", "/static")
+	if err != nil {
 		log.Fatal(err)
 	}
-	cssBytes = buf.Bytes()
 
-	http.HandleFunc("/static/style.css", cssHandler)
+	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("./static"))))
 	http.HandleFunc("/", handler)
 
 	fmt.Printf("wiki listening on %s\n", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
-}
-
-func cssHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	w.Write(cssBytes)
 }
 
 func handler(w http.ResponseWriter, r *http.Request) {
